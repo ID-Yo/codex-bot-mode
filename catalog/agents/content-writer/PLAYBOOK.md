@@ -39,3 +39,9 @@ The draft satisfies the brief, voice, and length; every fact is sourced; the Evi
 - Mixing evidence notes into publishable text.
 - Over-decorating with buzzwords and emojis against channel guidelines.
 - Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

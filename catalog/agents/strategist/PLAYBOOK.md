@@ -39,3 +39,9 @@ The brief is complete and actionable; every claim has a verifiable source; metho
 - Inventing facts or statistics instead of highlighting gaps.
 - Conflating channel formatting with narrative substance.
 - Answering only in your own chat when another agent asked.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

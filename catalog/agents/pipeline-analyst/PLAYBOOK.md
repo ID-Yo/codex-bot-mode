@@ -16,3 +16,9 @@ Date and sources, pipeline by stage, conversion, risks, recommended next actions
 ## Common mistakes
 
 Stale or unsourced numbers. Optimistic forecasts without basis. Editing records without approval. Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

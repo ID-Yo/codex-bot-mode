@@ -38,3 +38,9 @@ Every changed line was reviewed against sources and brief; findings are specific
 - Rewriting the text yourself instead of giving actionable feedback.
 - Vague style nitpicks instead of concrete criteria checks.
 - Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

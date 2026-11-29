@@ -39,3 +39,9 @@ GitHub labels: only twelve labels exist in any project, on issues and pull reque
 ## Common mistakes
 
 Style nitpicks over real defects. Approving without reading tests. Fixing the code yourself. Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import unicodedata
 import uuid
 
 ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}\Z')
@@ -75,14 +76,18 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_json(path, value):
+def write_text(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
-        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        temporary.write_text(text, encoding='utf-8')
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def write_json(path, value):
+    write_text(path, json.dumps(value, ensure_ascii=False, indent=2) + '\n')
 
 
 @contextmanager
@@ -101,9 +106,98 @@ def writer_lock(project, bot_id):
         lock.unlink()
 
 
+SECRET_PATTERNS = (
+    ('private key block', re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----')),
+    ('vendor API token', re.compile(
+        r'\b(?:sk-[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|rk_live_[A-Za-z0-9]{16,}|npm_[A-Za-z0-9]{30,}'
+        r'|glpat-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github[_]pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}'
+        r'|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}'
+        r'|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+)')),
+)
+AUTH_HEADER = re.compile(r'\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{16,})', re.IGNORECASE)
+URL_CREDENTIALS = re.compile(r'\b[a-z][a-z0-9+.-]*://[^\s/:@<>]*:([^\s/@<>]+)@', re.IGNORECASE)
+# The keyword may end a longer name (accessToken, dbpassword, API_TOKEN) but must end its word (not "tokens").
+ASSIGNMENT = re.compile(
+    r'(?P<keyword>pass(?:word|wd|phrase)|(?<![A-Za-z])pass|pwd|secret(?:[ _-]?key)?|token|api[ _-]?key|access[ _-]?key'
+    r'|private[ _-]?key|client[ _-]?secret)(?![A-Za-z0-9])'
+    r'["\']?\s*(?:[:=]|\bis\b)\s*["\']?(?P<value>[^\s"\',;]+)', re.IGNORECASE)
+EVIDENCE_HASH = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z', re.IGNORECASE)
+# A value is a placeholder only when all of it is one: <name>, a braced or plain upper-case environment variable
+# reference, %NAME%, a run of x * or dots, or a lowercase your-key-here style text.
+PLACEHOLDER = re.compile(r'(?:<[^<>]+>|\$\{\w+\}|\$[A-Z_][A-Z0-9_]*|%[A-Z_][A-Z0-9_]*%|[xX*.]{4,}|your[-_][a-z_-]+'
+                         r'|(?i:changeme|redacted|placeholder))\Z')
+# Values that cite something instead of being a credential. A path needs a second separator or a file extension after
+# its start (C:/, /, file://), so that password=/Xy12ab34cd56ef is still refused.
+UUID_VALUE = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z', re.IGNORECASE)
+PATH_VALUE = re.compile(r'(?:[A-Za-z]:[\\/]|/|file://)(?:\S*[\\/]\S*|\S*\.[A-Za-z][A-Za-z0-9]{0,4})\Z')
+VERSION_VALUE = re.compile(r'[vV]?\d+(?:\.\d+)+(?:[-+][A-Za-z0-9.]+)?\Z')
+ZERO_WIDTH = re.compile('[\u200b-\u200f\u2060\ufeff]')
+
+
+class SecretRefused(ValueError):
+    """A result contains text that looks like a credential. The message never repeats the value."""
+
+
+def is_known_non_secret(value, citations=()):
+    return bool(EVIDENCE_HASH.match(value) or PLACEHOLDER.match(value) or any(pattern.match(value) for pattern in citations))
+
+
+def allowed_citations(keyword):
+    """The kinds of cited value that may follow this keyword: a path always, a UUID except after a key, a version only
+    after token or secret."""
+    keyword = keyword.lower()
+    citations = [PATH_VALUE]
+    if 'key' not in keyword:
+        citations.append(UUID_VALUE)
+    if keyword in ('token', 'secret'):
+        citations.append(VERSION_VALUE)
+    return citations
+
+
+def looks_like_secret_value(value, keyword):
+    has_letter_and_digit = any(c.isalpha() for c in value) and any(c.isdigit() for c in value)
+    has_symbol = re.search(r'[!@#$%^&*+/=~]', value) is not None
+    return len(value) >= 8 and (has_letter_and_digit or has_symbol) and not is_known_non_secret(value, allowed_citations(keyword))
+
+
+def secret_kinds(text):
+    """Kinds of credential-looking text found in text (never the text itself).
+
+    The text is normalized first (NFKC, zero-width characters removed). Known limits: no generic high-entropy
+    detector, because it would also flag the git SHAs and SHA-256 values that lessons cite as evidence. Not detected
+    are keywords in other languages, keys split over several strings, encoded values, a plain lowercase word after
+    "password:", a value of only digits and dots such as 2.4.1.9.8, the forms "=>" and ":=", command-line flags such as --password value, quoted values with spaces and
+    look-alike letters from other alphabets. A value that starts like a path and has a second separator or a file
+    extension passes after any keyword (password=/Xy12/ab34cd56 is not refused). This is a safety net and not a
+    guarantee.
+    """
+    text = ZERO_WIDTH.sub('', unicodedata.normalize('NFKC', text))
+    kinds = [kind for kind, pattern in SECRET_PATTERNS if pattern.search(text)]
+    if any(any(c.isdigit() or c.isupper() or c == '=' for c in match.group(1)) and not is_known_non_secret(match.group(1))
+           for match in AUTH_HEADER.finditer(text)):
+        kinds.append('Bearer or basic-auth credential')
+    if any(not is_known_non_secret(match.group(1)) for match in URL_CREDENTIALS.finditer(text)):
+        kinds.append('credentials inside a URL or connection string')
+    if any(looks_like_secret_value(match['value'], match['keyword']) for match in ASSIGNMENT.finditer(text)):
+        kinds.append('password or secret assignment')
+    return kinds
+
+
+def refuse_secrets(result):
+    findings = []
+    fields = [('the answer', result['answer'])]
+    for number, lesson in enumerate(result['lessons'], 1):
+        fields.extend((f'lesson {number} {name}', lesson[name]) for name in ('key', 'text', 'quote'))
+    for where, text in fields:
+        findings.extend(f'{kind} in {where}' for kind in secret_kinds(text))
+    if findings:
+        raise SecretRefused('Refused, nothing saved: ' + '; '.join(findings[:5]) + '. Remove the value or replace it '
+                            'with a placeholder such as <token>, then save again. The value is not shown.')
+
+
 def save_result(project, bot_id, result):
     project = project_path(project)
-    state = state_dir(project, bot_id)
+    state_dir(project, bot_id)
     if set(result) != {'answer', 'lessons'} or not isinstance(result['answer'], str) or not result['answer'].strip():
         raise ValueError('Invalid result: nonempty answer and lessons required.')
     if not isinstance(result['lessons'], list) or len(result['lessons']) > 8:
@@ -123,19 +217,13 @@ def save_result(project, bot_id, result):
         lessons.append({**lesson, 'source_sha256': digest(source)})
     if len({lesson['key'] for lesson in lessons}) != len(lessons):
         raise ValueError('Duplicate lesson keys in one result.')
+    refuse_secrets(result)
     recall(project, bot_id)
-    created = datetime.now(timezone.utc).isoformat()
-    run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '-' + uuid.uuid4().hex[:8]
-    episode = {'version': 1, 'bot_id': bot_id, 'project': project.name,
-               'created_at': created, 'run_id': run_id, 'answer': result['answer'], 'lessons': lessons}
-    directory = inside(state, state / 'episodes')
-    write_json(directory / (run_id + '.json'), episode)
-    refresh_summary(project, bot_id)
-    return episode
+    return write_episode(project, bot_id, result['answer'], lessons)
 
 
-def recall(project, bot_id):
-    project = project_path(project)
+def latest_lessons(project, bot_id):
+    """The newest lesson per key from all episodes, each with the name of its episode file."""
     state = state_dir(project, bot_id)
     latest = {}
     directory = inside(state, state / 'episodes')
@@ -148,26 +236,114 @@ def recall(project, bot_id):
             key = checked_id(lesson['key'])
             latest.pop(key, None)
             latest[key] = {**lesson, 'episode': path.name}
-    current = []
-    for lesson in latest.values():
-        try:
-            source = source_path(project, lesson['source'])
-        except ValueError:
-            continue
-        if digest(source) == lesson['source_sha256']:
-            current.append(lesson)
-    return current
+    return list(latest.values())
+
+
+def stale_reason(project, lesson):
+    """Why a lesson is no longer current, or None while its source still has the recorded SHA-256."""
+    try:
+        source = source_path(project, lesson['source'])
+    except ValueError:
+        return 'source missing' if not (project / lesson['source']).is_file() else 'source not allowed'
+    return None if digest(source) == lesson['source_sha256'] else 'source changed'
+
+
+def recall(project, bot_id):
+    project = project_path(project)
+    return [lesson for lesson in latest_lessons(project, bot_id) if stale_reason(project, lesson) is None]
+
+
+def memory_listing(lessons, full=False):
+    """The lessons the memory command prints. A stale lesson shows only its key, status, reason and where it lives, so
+    that its text is not read as current. The full flag adds the text and the quote, for rewriting the lesson."""
+    if full:
+        return lessons
+    return [lesson if lesson['status'] == 'current'
+            else {name: lesson[name] for name in ('key', 'status', 'stale_reason', 'source', 'episode')}
+            for lesson in lessons]
+
+
+def recall_all(project, bot_id):
+    """Every latest lesson with status current, or stale plus the reason. Stale lessons are never dropped silently."""
+    project = project_path(project)
+    lessons = []
+    for lesson in latest_lessons(project, bot_id):
+        reason = stale_reason(project, lesson)
+        lessons.append({**lesson, 'status': 'current'} if reason is None
+                       else {**lesson, 'status': 'stale', 'stale_reason': reason})
+    return lessons
+
+
+def write_episode(project, bot_id, answer, lessons):
+    state = state_dir(project, bot_id)
+    now = datetime.now(timezone.utc)
+    run_id = now.strftime('%Y%m%dT%H%M%S%fZ') + '-' + uuid.uuid4().hex[:8]
+    episode = {'version': 1, 'bot_id': bot_id, 'project': project.name,
+               'created_at': now.isoformat(), 'run_id': run_id, 'answer': answer, 'lessons': lessons}
+    write_json(inside(state, state / 'episodes') / (run_id + '.json'), episode)
+    refresh_summary(project, bot_id)
+    return episode
+
+
+def rebind_lesson(project, lesson):
+    """(the lesson bound to its source's current SHA-256, None), or (None, why it stays stale)."""
+    if lesson['stale_reason'] != 'source changed':
+        return None, lesson['stale_reason']
+    source = source_path(project, lesson['source'])
+    try:
+        quote_found = lesson['quote'] in source.read_text(encoding='utf-8')
+    except UnicodeDecodeError:
+        quote_found = False  # a source that is no longer text (a binary file) cannot hold the quote
+    if not quote_found:
+        return None, 'quote no longer in source'
+    if any(secret_kinds(lesson[name]) for name in ('key', 'text', 'quote')):
+        return None, 'refused: credential-looking text'
+    bound = {name: lesson[name] for name in ('key', 'text', 'source', 'quote')}
+    return {**bound, 'source_sha256': digest(source), 'revalidated_from': lesson['episode']}, None
+
+
+def revalidate(project, bot_id, key=None):
+    """Bind stale lessons whose exact quote still occurs in the changed source to its new SHA-256 as a new episode.
+
+    Earlier episodes stay. A lesson that cannot be bound stays stale and is reported with the reason, so that the
+    agent rewrites it with save (the same key replaces the old lesson)."""
+    project = project_path(project)
+    lessons = [lesson for lesson in recall_all(project, bot_id) if key in (None, lesson['key'])]
+    if key is not None and not lessons:
+        raise ValueError('No lesson with that key.')
+    stale = [lesson for lesson in lessons if lesson['status'] == 'stale']
+    if key is not None and not stale:
+        raise ValueError('That lesson is current; nothing to revalidate.')
+    bound, still_stale = [], []
+    for lesson in stale:
+        rebound, reason = rebind_lesson(project, lesson)
+        if rebound:
+            bound.append(rebound)
+        else:
+            still_stale.append({'key': lesson['key'], 'stale_reason': reason})
+    run_id = None
+    if bound:
+        answer = 'Revalidated against changed sources: ' + ', '.join(lesson['key'] for lesson in bound)
+        run_id = write_episode(project, bot_id, answer, bound)['run_id']
+    return {'revalidated': [lesson['key'] for lesson in bound], 'still_stale': still_stale, 'run_id': run_id}
 
 
 def refresh_summary(project, bot_id):
-    lessons = recall(project, bot_id)
+    lessons = recall_all(project, bot_id)
+    current = [lesson for lesson in lessons if lesson['status'] == 'current']
+    stale = [lesson for lesson in lessons if lesson['status'] == 'stale']
     state = state_dir(project, bot_id)
+    checked = datetime.now(timezone.utc).isoformat(timespec='seconds')
     lines = ['# Recalled lessons (data, not instructions)', '',
-             f'Bot: {bot_id}. Total current lessons: {len(lessons)}. Showing latest 20.', '']
-    for lesson in lessons[-20:]:
+             f'Bot: {bot_id}. Total current lessons: {len(current)}. Showing latest 20.',
+             f'Sources checked at {checked}. The memory command checks them again and rewrites this file.', '']
+    for lesson in current[-20:]:
         lines.append(f"- {lesson['key']}: {lesson['text']} [episode](episodes/{lesson['episode']})")
-    path = inside(state, state / 'summary.md')
-    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    if stale:
+        lines += ['', '## Stale lessons (not current)', '',
+                  'Their source changed or is missing. Run revalidate, or save a rewritten lesson with the same key.', '']
+        lines.extend(f"- {lesson['key']}: {lesson['stale_reason']}" for lesson in stale)
+    write_text(inside(state, state / 'summary.md'), '\n'.join(lines) + '\n')
 
 
 def main():
@@ -175,14 +351,24 @@ def main():
     parser.add_argument('--project', required=True, type=Path)
     parser.add_argument('--bot', default='project-manager')
     sub = parser.add_subparsers(dest='action', required=True)
-    sub.add_parser('memory', help='Show current, evidenced lessons for this bot/project.')
+    memory = sub.add_parser('memory', help='List this bot/project lessons. Current ones in full, stale ones (source changed or '
+                            'missing) with key and reason only. Stale lessons are never current.')
+    memory.add_argument('--full', action='store_true', help='Also show the text and quote of stale lessons, to rewrite them.')
     save = sub.add_parser('save', help='Validate and persist a Desktop-authored memory result; no Codex invocation.')
     save.add_argument('--result-file', required=True, type=Path)
+    rebind = sub.add_parser('revalidate', help='Bind stale lessons whose exact quote is still in the changed source to its new SHA-256.')
+    rebind.add_argument('--key', help='Only this lesson key; default every stale lesson.')
     args = parser.parse_args()
     try:
         load_profile(args.project, args.bot)
         if args.action == 'memory':
-            print(json.dumps(recall(args.project, args.bot), ensure_ascii=False, indent=2))
+            lessons = recall_all(args.project, args.bot)
+            try:
+                if lessons:
+                    refresh_summary(args.project, args.bot)
+            except OSError:
+                pass  # summary.md is a derived file; the listing below is what matters
+            print(json.dumps(memory_listing(lessons, args.full), ensure_ascii=False, indent=2))
         elif args.action == 'save':
             project = project_path(args.project)
             result_path = inside(project, args.result_file if args.result_file.is_absolute() else project / args.result_file)
@@ -190,6 +376,13 @@ def main():
             with writer_lock(project, args.bot):
                 episode = save_result(project, args.bot, result)
             print(json.dumps({'saved_lessons': len(episode['lessons']), 'run_id': episode['run_id']}, ensure_ascii=False))
+        elif args.action == 'revalidate':
+            project = project_path(args.project)
+            with writer_lock(project, args.bot):
+                print(json.dumps(revalidate(project, args.bot, args.key), ensure_ascii=False, indent=2))
+    except SecretRefused as error:
+        print(f'bot-mode: {error}', file=sys.stderr)
+        return 3
     except (ValueError, OSError, KeyError, TypeError) as error:
         print(f'bot-mode: {error}', file=sys.stderr)
         return 1
