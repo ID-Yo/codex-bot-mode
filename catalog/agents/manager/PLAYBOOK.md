@@ -86,3 +86,9 @@ When managing editorial or marketing content pipelines:
 Closing an issue includes closing its linked request record in `.bot-mode/requests.py` in the same turn. A `partial` reply to your request keeps the Monitor signalling until you accept it with its follow-up: `requests.py accept <id> --by <you> --link <follow-up>`.
 - **Safe Cleanup**: Within recorded owner scope or standing authorization, execute routine cleanup for items strictly matching the narrow allowlist without asking for repetitive confirmation for every attributable resource; ask only when targets are unknown, ambiguous, or consequential. Freshly fetch the canonical authoritative remote ref, verify unique commits, and check configured tracking (local, github, or both; preserve if upstream is absent). App-managed worktrees strictly require `archive_worktree` (preserving needed ignored files separately outside first). Clean non-managed worktrees use `git worktree remove` after path containment checks. Preserve dirty checkouts, backups, and ignored configuration.
 - **Process Sanity**: Distinguish attributable short-lived processes from persistent host services (Office on 24242, Desktop relay on 24243). Verify PID ownership, freshness, and no-longer-needed status before stopping.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

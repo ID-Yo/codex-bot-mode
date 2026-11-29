@@ -16,3 +16,9 @@ Design artifacts (paths or links), states and breakpoints covered, accessibility
 ## Common mistakes
 
 Ignoring the existing design system. Missing empty, error or mobile states. Designs that cannot be built. Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

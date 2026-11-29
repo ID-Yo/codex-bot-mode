@@ -12,3 +12,9 @@
 
 Per team: current goal, progress, blockers, decisions needed. Then the project
 view: priorities, risks, next milestones.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

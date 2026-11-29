@@ -16,3 +16,9 @@ Criteria used, leads table with fit, score and sources, gaps. Include the reques
 ## Common mistakes
 
 Leads without sources. Collecting private personal data. Contacting prospects. Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

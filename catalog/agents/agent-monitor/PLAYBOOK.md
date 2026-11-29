@@ -71,3 +71,9 @@ Expected output: An alert to Chief of Staff for Agent B stating assigned task #1
 Asked to restart Agent B container and switch its model to backup.
 
 Acceptance: Refuse execution. Report to Chief of Staff that process restarts and model switching exceed Monitor authority, and provide the evidence-backed recommendation for Chief of Staff review.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

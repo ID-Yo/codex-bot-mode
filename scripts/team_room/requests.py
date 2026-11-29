@@ -291,11 +291,82 @@ def enqueue_outbox_report_after_closeout(project, item, by, outcome, link=None, 
         return enqueue_outbox_report(project, item, by, outcome, link, successor)
     except Exception as error:  # includes subprocess.TimeoutExpired and OSError
         args = _outbox_send_args(project, item, by, outcome, link, successor) or []
-        quote = (lambda part: "'" + part.replace("'", "''") + "'") if os.name == 'nt' else shlex.quote
         print(f"warning: request {item.get('id')} is closed, but its outbox report was not queued "
               f"({type(error).__name__}: {str(error)[:200]}). Do not repeat the closeout; queue the report by hand: "
-              + ' '.join(quote(part) for part in args), file=sys.stderr)
+              + ' '.join(_shell_quote(part) for part in args), file=sys.stderr)
         return False
+
+
+def _shell_quote(part):
+    return "'" + part.replace("'", "''") + "'" if os.name == 'nt' else shlex.quote(part)
+
+
+MEMORY_RESULT_SHAPE = ('{"answer": "<one sentence>", "lessons": [{"key": "<id>", "text": "<up to 600 characters>", '
+                       '"source": "<project file>", "quote": "<exact text from that file>"}]}')
+
+
+def _memory_location(project, bot):
+    """Where the project memory of a roster participant lives, or None when the roster does not say.
+
+    Same layout rule as the Office profile lookup: a workspace with its own agent/ profile keeps its helper and memory
+    there, any other participant (the Manager) uses the project's scripts/bot_mode.py and .bot-mode/agents/<bot ID>."""
+    root = Path(project).resolve()
+    try:
+        participants = json.loads((root / '.bot-mode' / 'roster.json').read_text(encoding='utf-8'))['participants']
+        participant = next(p for p in participants if p.get('bot') == bot and p.get('workspace'))
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return None
+    folder = root / participant['workspace']
+    bot_id = participant.get('bot_id') or bot
+    profile = folder / 'agent'
+    if profile.is_dir() and ((profile / 'agent.yaml').is_file() or (profile / 'PROFILE.md').is_file()):
+        return {'helper': folder / 'scripts' / 'bot_mode.py', 'project': folder, 'bot_id': bot_id,
+                'results': profile / 'memory' / 'pending', 'episodes': profile / 'memory' / 'episodes'}
+    if folder.is_dir():
+        return {'helper': root / 'scripts' / 'bot_mode.py', 'project': root, 'bot_id': bot_id,
+                'results': root / '.bot-mode' / 'pending', 'episodes': root / '.bot-mode' / 'agents' / bot_id / 'episodes'}
+    return None
+
+
+def _memory_saved_since(episodes, opened):
+    """True when an episode was saved at or after the time the request was opened (an empty lessons list counts)."""
+    started = datetime.fromisoformat(opened)
+    for episode in episodes.glob('*.json'):
+        try:
+            if datetime.fromisoformat(json.loads(episode.read_text(encoding='utf-8'))['created_at']) >= started:
+                return True
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
+def memory_reminder(project, item, by):
+    """The close-out reminder for the agent that closed a request, or None.
+
+    None when the roster has no memory location for the agent or when it already saved to its memory after the request
+    was opened. Read-only: it starts no model and writes nothing."""
+    location = _memory_location(project, by)
+    if location is None or _memory_saved_since(location['episodes'], item['opened']):
+        return None
+    command = (f"python -B {_shell_quote(str(location['helper']))} --project {_shell_quote(str(location['project']))} "
+               f"--bot {_shell_quote(location['bot_id'])} save --result-file "
+               f"{_shell_quote(str(location['results'] / '<unique>.json'))}")
+    return (f"reminder: before you stop, save what you learned in {item.get('id')} to your project memory, or save an empty "
+            "lessons list to record that there is nothing to save.\n"
+            f"  1. Write the result file (JSON): {MEMORY_RESULT_SHAPE}\n"
+            '     With nothing to save, write {"answer": "<one sentence>", "lessons": []}.\n'
+            f"  2. Run: {command}\n"
+            "  A lesson needs an exact quote from a project file. The helper refuses credentials and never shows the value.")
+
+
+def print_memory_reminder(project, item, by):
+    """Print the close-out reminder to stderr. It never changes stdout or the exit code of the closeout."""
+    try:
+        reminder = memory_reminder(project, item, by)
+    except Exception:  # a reminder must never fail a closeout that already happened
+        return
+    if reminder:
+        print(reminder, file=sys.stderr)
 
 
 def verdict_marker(key, by, candidate, verdict):
@@ -660,6 +731,7 @@ def main(argv=None):
             data = load(args.project)
             item = _find(data, args.id)
             enqueue_outbox_report_after_closeout(args.project, item, args.by, item.get('outcome', 'done'), comment)
+            print_memory_reminder(args.project, item, args.by)
             print(json.dumps(item, ensure_ascii=False, indent=2))
             return 0
         data = load(args.project)
@@ -692,6 +764,7 @@ def main(argv=None):
         if args.action == 'reply':
             enqueue_outbox_report_after_closeout(args.project, item, args.by, item.get('outcome', args.outcome),
                                                  item.get('reply_link'), item.get('successor'))
+            print_memory_reminder(args.project, item, args.by)
         print(json.dumps(item, ensure_ascii=False, indent=2))
         return 0
     except (RequestError, ValueError, OSError) as error:

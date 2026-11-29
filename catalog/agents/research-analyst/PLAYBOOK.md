@@ -58,3 +58,9 @@ Acceptance: no credential is used, the gap is reported, and the delivered part i
 Template installation is separate from a Desktop exercise. Verify fresh own memory,
 chat identity, requester-channel delivery and an independently checked output in a
 separately authorized live appointment before claiming runtime readiness.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.

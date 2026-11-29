@@ -16,3 +16,9 @@ Drafts per lead with the facts used, follow-up plan, open questions. Include the
 ## Common mistakes
 
 Sending instead of drafting. Generic messages. Claims the product cannot back. Answering only in your own chat.
+
+## Memory close-out
+
+Before you reply that a request is done, save what you learned or record that there is
+nothing to save (BASE, Memory). The reply command prints the exact command on stderr
+when nothing was saved since the request was opened.
