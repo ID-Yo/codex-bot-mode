@@ -72,6 +72,72 @@ def source_path(project, source):
     return resolved
 
 
+PROFILE_FILES = ('BASE.md', 'SOUL.md', 'PROFILE.md', 'PLAYBOOK.md', 'STATE.md', 'agent.yaml')
+PROFILE_FILE_NAMES = {name.lower() for name in PROFILE_FILES}
+SOURCE_IS_PROFILE = 'source is a role profile file'
+QUOTE_IS_IN_PROFILE = 'quote occurs verbatim in a role profile file'
+QUOTE_MIN_LENGTH = 30  # a shorter quote is a word or a phrase that every profile contains, not a copied profile sentence
+
+
+class ProfileSourceRefused(ValueError):
+    """The lesson cites a role profile instead of a task artifact. Exit code 3, like SecretRefused."""
+
+
+def is_profile_file(project, path):
+    """True for a file of a role profile: BASE, SOUL, PROFILE, PLAYBOOK, STATE or agent.yaml in an agent/ folder (or in
+    agents/<bot>/ of the older flat layout), any AGENTS.md, and any file in the memory folder of such a profile.
+    Only folder names count, so the rule needs no roster and holds for both helper variants and older projects."""
+    parts = [part.lower() for part in Path(path).resolve().relative_to(Path(project).resolve()).parts]
+    name, folders = parts[-1], parts[:-1]
+    if name == 'agents.md':
+        return True
+    if name in PROFILE_FILE_NAMES and (folders[-1:] == ['agent'] or folders[-2:-1] == ['agents']):
+        return True
+    return any(folder == 'memory' and index >= 1 and (folders[index - 1] == 'agent' or (index >= 2 and folders[index - 2] == 'agents'))
+               for index, folder in enumerate(folders))
+
+
+def profile_texts(project):
+    """{relative path: text} of the role profile files the helper can see: agent/ and agents/<bot>/ of the project, the
+    agent/ folder of every participant in .bot-mode/roster.json, and AGENTS.md at the project root."""
+    project = project_path(project)
+    folders = [project / 'agent', *sorted((project / 'agents').glob('*'))]
+    try:
+        participants = json.loads((project / '.bot-mode' / 'roster.json').read_text(encoding='utf-8'))['participants']
+        folders += [project / participant['workspace'] / 'agent' for participant in participants
+                    if isinstance(participant, dict) and isinstance(participant.get('workspace'), str)]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # a project without a readable roster still has the profile folders above
+    texts = {}
+    for path in [project / 'AGENTS.md'] + [folder / name for folder in folders for name in PROFILE_FILES]:
+        try:
+            texts[str(path.relative_to(project))] = inside(project, path).read_text(encoding='utf-8', errors='replace')
+        except (OSError, ValueError):
+            continue
+    return texts
+
+
+def profile_reason(project, source, quote, profiles):
+    """Why a lesson is not evidence of a task, or None: its source is a role profile file, or its quote (30 characters or
+    more) occurs verbatim in one."""
+    if is_profile_file(project, source):
+        return SOURCE_IS_PROFILE
+    if len(quote) >= QUOTE_MIN_LENGTH and any(quote in text for text in profiles.values()):
+        return QUOTE_IS_IN_PROFILE
+    return None
+
+
+def refuse_profile_evidence(project, lessons, sources):
+    profiles = profile_texts(project)
+    findings = [f'lesson {number} {reason}' for number, (lesson, source) in enumerate(zip(lessons, sources), 1)
+                if (reason := profile_reason(project, source, lesson['quote'], profiles))]
+    if findings:
+        raise ProfileSourceRefused('Refused, nothing saved: ' + '; '.join(findings[:5]) + '. A role profile is not evidence of the '
+                                   'task. Cite a review comment, a PR, a report or a document written for the task, or save '
+                                   'with an empty lessons list. Quotes of ' + str(QUOTE_MIN_LENGTH) + ' characters or more are compared '
+                                   'with the profile files. The text of the lesson is not shown.')
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -202,7 +268,7 @@ def save_result(project, bot_id, result):
         raise ValueError('Invalid result: nonempty answer and lessons required.')
     if not isinstance(result['lessons'], list) or len(result['lessons']) > 8:
         raise ValueError('At most eight lessons per turn.')
-    lessons = []
+    lessons, sources = [], []
     for lesson in result['lessons']:
         if not isinstance(lesson, dict) or set(lesson) != {'key', 'text', 'source', 'quote'}:
             raise ValueError('Invalid lesson fields.')
@@ -215,8 +281,10 @@ def save_result(project, bot_id, result):
         if lesson['quote'] not in source.read_text(encoding='utf-8'):
             raise ValueError('Evidence quote does not occur in the source.')
         lessons.append({**lesson, 'source_sha256': digest(source)})
+        sources.append(source)
     if len({lesson['key'] for lesson in lessons}) != len(lessons):
         raise ValueError('Duplicate lesson keys in one result.')
+    refuse_profile_evidence(project, lessons, sources)
     refuse_secrets(result)
     recall(project, bot_id)
     return write_episode(project, bot_id, result['answer'], lessons)
@@ -258,19 +326,25 @@ def memory_listing(lessons, full=False):
     that its text is not read as current. The full flag adds the text and the quote, for rewriting the lesson."""
     if full:
         return lessons
-    return [lesson if lesson['status'] == 'current'
+    return [lesson if lesson['status'] != 'stale'
             else {name: lesson[name] for name in ('key', 'status', 'stale_reason', 'source', 'episode')}
             for lesson in lessons]
 
 
 def recall_all(project, bot_id):
-    """Every latest lesson with status current, or stale plus the reason. Stale lessons are never dropped silently."""
+    """Every latest lesson with status current, profile-source (its source is a role profile file) or stale plus the
+    reason. Stale lessons are never dropped silently."""
     project = project_path(project)
     lessons = []
     for lesson in latest_lessons(project, bot_id):
         reason = stale_reason(project, lesson)
-        lessons.append({**lesson, 'status': 'current'} if reason is None
-                       else {**lesson, 'status': 'stale', 'stale_reason': reason})
+        if reason is not None:
+            lessons.append({**lesson, 'status': 'stale', 'stale_reason': reason})
+        elif is_profile_file(project, source_path(project, lesson['source'])):
+            lessons.append({**lesson, 'status': 'profile-source',
+                            'note': 'The source is a role profile file, not a task artifact. Kept as saved.'})
+        else:
+            lessons.append({**lesson, 'status': 'current'})
     return lessons
 
 
@@ -285,7 +359,7 @@ def write_episode(project, bot_id, answer, lessons):
     return episode
 
 
-def rebind_lesson(project, lesson):
+def rebind_lesson(project, lesson, profiles):
     """(the lesson bound to its source's current SHA-256, None), or (None, why it stays stale)."""
     if lesson['stale_reason'] != 'source changed':
         return None, lesson['stale_reason']
@@ -296,6 +370,9 @@ def rebind_lesson(project, lesson):
         quote_found = False  # a source that is no longer text (a binary file) cannot hold the quote
     if not quote_found:
         return None, 'quote no longer in source'
+    reason = profile_reason(project, source, lesson['quote'], profiles)
+    if reason:
+        return None, reason
     if any(secret_kinds(lesson[name]) for name in ('key', 'text', 'quote')):
         return None, 'refused: credential-looking text'
     bound = {name: lesson[name] for name in ('key', 'text', 'source', 'quote')}
@@ -314,9 +391,10 @@ def revalidate(project, bot_id, key=None):
     stale = [lesson for lesson in lessons if lesson['status'] == 'stale']
     if key is not None and not stale:
         raise ValueError('That lesson is current; nothing to revalidate.')
+    profiles = profile_texts(project)
     bound, still_stale = [], []
     for lesson in stale:
-        rebound, reason = rebind_lesson(project, lesson)
+        rebound, reason = rebind_lesson(project, lesson, profiles)
         if rebound:
             bound.append(rebound)
         else:
@@ -330,7 +408,7 @@ def revalidate(project, bot_id, key=None):
 
 def refresh_summary(project, bot_id):
     lessons = recall_all(project, bot_id)
-    current = [lesson for lesson in lessons if lesson['status'] == 'current']
+    current = [lesson for lesson in lessons if lesson['status'] != 'stale']
     stale = [lesson for lesson in lessons if lesson['status'] == 'stale']
     state = state_dir(project, bot_id)
     checked = datetime.now(timezone.utc).isoformat(timespec='seconds')
@@ -338,7 +416,8 @@ def refresh_summary(project, bot_id):
              f'Bot: {bot_id}. Total current lessons: {len(current)}. Showing latest 20.',
              f'Sources checked at {checked}. The memory command checks them again and rewrites this file.', '']
     for lesson in current[-20:]:
-        lines.append(f"- {lesson['key']}: {lesson['text']} [episode](episodes/{lesson['episode']})")
+        marker = ' [source is a role profile]' if lesson['status'] == 'profile-source' else ''
+        lines.append(f"- {lesson['key']}: {lesson['text']} [episode](episodes/{lesson['episode']}){marker}")
     if stale:
         lines += ['', '## Stale lessons (not current)', '',
                   'Their source changed or is missing. Run revalidate, or save a rewritten lesson with the same key.', '']
@@ -380,7 +459,7 @@ def main():
             project = project_path(args.project)
             with writer_lock(project, args.bot):
                 print(json.dumps(revalidate(project, args.bot, args.key), ensure_ascii=False, indent=2))
-    except SecretRefused as error:
+    except (SecretRefused, ProfileSourceRefused) as error:
         print(f'bot-mode: {error}', file=sys.stderr)
         return 3
     except (ValueError, OSError, KeyError, TypeError) as error:
