@@ -302,7 +302,11 @@ def _shell_quote(part):
 
 
 MEMORY_RESULT_SHAPE = ('{"answer": "<one sentence>", "lessons": [{"key": "<id>", "text": "<up to 600 characters>", '
-                       '"source": "<project file>", "quote": "<exact text from that file>"}]}')
+                        '"source": "<project file>", "quote": "<exact text from that file>"}]}')
+# The folder of a participant's task reports, next to its profile files (#475). The profile patch tool checks that a project
+# has this reminder by looking for the name.
+MEMORY_REPORTS_FOLDER = 'reports'
+REPORT_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\Z')
 
 
 def _memory_location(project, bot):
@@ -321,10 +325,12 @@ def _memory_location(project, bot):
     profile = folder / 'agent'
     if profile.is_dir() and ((profile / 'agent.yaml').is_file() or (profile / 'PROFILE.md').is_file()):
         return {'helper': folder / 'scripts' / 'bot_mode.py', 'project': folder, 'bot_id': bot_id,
-                'results': profile / 'memory' / 'pending', 'episodes': profile / 'memory' / 'episodes'}
+                'results': profile / 'memory' / 'pending', 'episodes': profile / 'memory' / 'episodes',
+                'reports': profile / MEMORY_REPORTS_FOLDER}
     if folder.is_dir():
         return {'helper': root / 'scripts' / 'bot_mode.py', 'project': root, 'bot_id': bot_id,
-                'results': root / '.bot-mode' / 'pending', 'episodes': root / '.bot-mode' / 'agents' / bot_id / 'episodes'}
+                'results': root / '.bot-mode' / 'pending', 'episodes': root / '.bot-mode' / 'agents' / bot_id / 'episodes',
+                'reports': root / 'agents' / bot_id / MEMORY_REPORTS_FOLDER}
     return None
 
 
@@ -351,12 +357,21 @@ def memory_reminder(project, item, by):
     command = (f"python -B {_shell_quote(str(location['helper']))} --project {_shell_quote(str(location['project']))} "
                f"--bot {_shell_quote(location['bot_id'])} save --result-file "
                f"{_shell_quote(str(location['results'] / '<unique>.json'))}")
-    return (f"reminder: before you stop, save what you learned in {item.get('id')} to your project memory, or save an empty "
+    request_id = item.get('id')
+    report_id = request_id if isinstance(request_id, str) and REPORT_ID.fullmatch(request_id) else '<id>'
+    report = location['reports'] / f'{report_id}.md'
+    source = report.relative_to(location['project']).as_posix()
+    return (f"reminder: before you stop, save what you learned in {request_id} to your project memory, or save an empty "
             "lessons list to record that there is nothing to save.\n"
-            f"  1. Write the result file (JSON): {MEMORY_RESULT_SHAPE}\n"
+            "  1. Write a short report of the task (what was done, the evidence, what you learned, no credentials) to "
+            f"{report}\n"
+            f"     One report per request. A later turn on the same task gets a new file, for example {report.stem}-2.md.\n"
+            f"  2. Write the result file (JSON): {MEMORY_RESULT_SHAPE}\n"
+            f'     Cite the report: "source": "{source}", with one line of up to 400 characters copied exactly from it as the quote.\n'
             '     With nothing to save, write {"answer": "<one sentence>", "lessons": []}.\n'
-            f"  2. Run: {command}\n"
-            "  A lesson needs an exact quote from a project file. The helper refuses credentials and never shows the value.")
+            f"  3. Run: {command}\n"
+            "  A lesson needs an exact quote from a project file. The helper refuses credentials and a quote copied from a role "
+            "profile, and never shows the value.")
 
 
 def print_memory_reminder(project, item, by):

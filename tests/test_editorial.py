@@ -38,7 +38,7 @@ def extract_resolvable_targets(content):
     # Plain backticked paths (must have directory segment or relative prefix)
     for m in re.finditer(r'`([^`\r\n]+\.(?:md|yaml|yml))`', content):
         cand = m.group(1).strip()
-        if not cand.startswith(('docs/', 'templates/', 'http', '#', 'mailto:')) and not cand.endswith('}'):
+        if not cand.startswith(('docs/', 'templates/', 'http', '#', 'mailto:')) and not cand.endswith('}') and '<' not in cand:
             if '/' in cand or chr(92) in cand or cand.startswith('.'):
                 targets.append(cand)
     return targets

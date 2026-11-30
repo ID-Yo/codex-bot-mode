@@ -68,6 +68,16 @@ class ProfileSourceCases(MemoryCases):
         self.assertEqual(self.episodes(), [])
         self.refused(self.save(self.lesson('AGENTS.md', 'Instructions of the workspace.')), 'lesson 1 source is a role profile file')
 
+    def test_a_task_report_in_the_reports_folder_next_to_the_profile_is_a_valid_source(self):
+        # The report folder of #475: agent/reports/ for a role, agents/<bot ID>/reports/ for the flat layout.
+        for number, name in enumerate(('REQ-1.md', 'REQ-1-2.md', 'BASE.md')):
+            with self.subTest(report=name):
+                relative = f'{self.profile_dir}/reports/{name}'
+                self.write(relative, 'Report of the task.\nThe cache was stale after the rename.\n')
+                done = self.save(self.lesson(relative, 'The cache was stale after the rename.', key=f'from-{number}'))
+                self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self.episodes()), 3)
+
     def test_other_memory_files_are_refused_as_sources_and_never_recalled_as_current(self):
         relative = f'{self.profile_dir}/memory/pending/r.json'
         self.write(relative, 'A pending result of an earlier run.')

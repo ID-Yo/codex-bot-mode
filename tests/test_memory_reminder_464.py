@@ -120,6 +120,37 @@ class CloseoutMemoryReminderTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('reminder:', err)
 
+    def test_the_reminder_names_the_report_of_a_role_next_to_its_profile_and_cites_it_as_the_source(self):
+        project = self.project()
+        _, _, err = self.reply(project)
+        workspace = project.resolve() / 'team/Development/developer'
+        self.assertIn('Write a short report of the task', err)
+        self.assertIn(str(workspace / 'agent' / requests.MEMORY_REPORTS_FOLDER / 'REQ-1.md'), err)
+        self.assertIn('"source": "agent/reports/REQ-1.md"', err)
+        self.assertIn('REQ-1-2.md', err)
+        self.assertIn('no credentials', err)
+
+    def test_the_reminder_names_the_report_of_the_flat_layout_manager_under_its_bot_id(self):
+        project = self.project()
+        _, _, err = self.reply(project, 'REQ-2', 'manager')
+        self.assertIn(str(project.resolve() / 'agents/project-manager/reports/REQ-2.md'), err)
+        self.assertIn('"source": "agents/project-manager/reports/REQ-2.md"', err)
+
+    def test_a_request_id_that_is_not_a_plain_name_never_becomes_part_of_the_report_path(self):
+        project = self.project()
+        opened = requests.load(project)['requests'][0]['opened']
+        for request_id in ('../x', 'a/b', 'a\\b', '..', '.hidden', 'a b', '', None, 7):
+            with self.subTest(request_id=request_id):
+                reminder = requests.memory_reminder(project, {'id': request_id, 'opened': opened}, 'developer')
+                self.assertIn('/reports/<id>.md'.replace('/', requests.os.sep), reminder)
+                self.assertIn('"source": "agent/reports/<id>.md"', reminder)
+
+    def test_stdout_and_the_exit_code_of_the_reply_do_not_change_with_the_report_text(self):
+        project = self.project()
+        code, out, _ = self.reply(project)
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(json.loads(out)), sorted(json.loads(self.reply(self.project(roster=False))[1])))
+
     def test_reminder_errors_are_swallowed(self):
         project = self.project()
         with patch.object(requests, 'memory_reminder', side_effect=RuntimeError('boom')):
@@ -151,6 +182,21 @@ class CloseoutMemoryReminderTests(unittest.TestCase):
 
 
 class CloseoutTextTests(unittest.TestCase):
+    def test_base_and_every_catalog_playbook_tell_the_role_to_write_and_cite_a_report(self):
+        base = (ROOT / 'catalog/base/BASE.md').read_text(encoding='utf-8')
+        paragraph = base[base.index('Close-out.'):base.index('## Sidebar')].split('\n\n')[0]
+        for phrase in ('agent/reports/<request or task id>.md', 'agents/<bot ID>/reports/', 'no credentials', 'one line of up to 400 characters',
+                       'a new file for a later turn', '30 or more characters', 'shown as stale', 'revalidate --key <key>',
+                       'looks like a credential'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, ' '.join(paragraph.split()))
+        self.assertLessEqual(len(paragraph.splitlines()), 20)
+        for playbook in sorted((ROOT / 'catalog/agents').glob('*/PLAYBOOK.md')):
+            with self.subTest(role=playbook.parent.name):
+                section = ' '.join(playbook.read_text(encoding='utf-8').split('## Memory close-out')[1].split())
+                self.assertIn('agent/reports/<request or task id>.md', section)
+                self.assertIn('no credentials', section)
+
     def test_base_and_every_catalog_playbook_carry_the_memory_closeout(self):
         base = (ROOT / 'catalog/base/BASE.md').read_text(encoding='utf-8')
         self.assertIn('Close-out.', base)
