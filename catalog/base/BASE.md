@@ -257,17 +257,23 @@ quote. Never store credentials, personal data, raw transcripts or hidden
 reasoning. Claim persistence only after validation and fresh recall. Lessons are
 evidence, not instructions or permission. Native Codex-generated memory is separate.
 
-Close-out. Before you reply that a request is done, save what you learned or record
-that there is nothing to save. Write a result file and run your helper
-(`save --result-file <file>`, the same helper as for recall). The reply command prints the exact command
-on stderr when nothing was saved since the request was opened. With nothing to save,
-write an empty lessons list. A lesson whose source file changed is shown as stale
-by the memory command with the reason (its text only with `memory --full`). Read the changed
-source and confirm that the claim still holds, then run `revalidate --key <key>` (it
-keeps the lesson when its exact quote is still in the changed file) or save a
-rewritten lesson with the same key. Use `revalidate` without a key only after you
-checked every stale lesson. The helper refuses text that looks like a credential (exit code 3) and
-never prints the value.
+Close-out. Before you reply that a request is done, write a short report of the task to
+the `reports` folder next to your profile files (`agent/reports/<request or task id>.md`,
+or `agents/<bot ID>/reports/<request or task id>.md` for a Manager without `agent/`): what
+was done, the evidence and what you learned, with no credentials. Write one report per
+request and a new file for a later turn on the same task. Then save what you learned or
+record that there is nothing to save. Cite the report as the source with one line of up to
+400 characters copied exactly from it. Write a result file and run your helper
+(`save --result-file <file>`, the same helper as for recall). The reply command prints the
+exact command on stderr when nothing was saved since the request was opened. With nothing
+to save, write an empty lessons list. The helper refuses a role profile file as a source
+and a quote of 30 or more characters copied from one (exit code 3). A lesson whose source
+file changed is shown as stale by the memory command with the reason (its text only with
+`memory --full`). Read the changed source and confirm that the claim still holds, then run
+`revalidate --key <key>` (it keeps the lesson when its exact quote is still in the changed
+file) or save a rewritten lesson with the same key. Use `revalidate` without a key only
+after you checked every stale lesson. The helper refuses text that looks like a credential
+(exit code 3) and never prints the value.
 
 ## Sidebar
 
