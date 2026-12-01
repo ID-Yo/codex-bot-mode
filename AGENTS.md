@@ -18,7 +18,7 @@ Instructions for coding agents working on this repository. README.md explains th
 - `scripts/team_room/roster.py`, `requests.py`, `outbox.py`: standalone modules, copied into each project's `.bot-mode/`
 - `scripts/team_room/manifest.py`: YAML subset reader and writer (stdlib)
 - `scripts/team_room/` (other modules and `static/`): Codex Office
-- `.agents/skills/`: `codex-team-launch`, `codex-replace-chat`
+- `.agents/skills/`: `codex-team-launch`, `codex-replace-chat`, `manager-heartbeat`
 - `packages/chief-of-staff-v1/`: personal agent template
 - `tests/`: unit tests; no Codex, no network
 

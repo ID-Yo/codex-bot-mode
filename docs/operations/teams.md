@@ -124,6 +124,13 @@ When a chat breaks or grows too long, use the `codex-replace-chat` skill. It
 creates a new chat for the same agent with a handoff from `STATE.md`, records it
 with `roster.py set-thread` (the old chat goes to history) and notifies the Manager.
 
+## Manager heartbeat
+
+When the owner asks to start monitoring, the Manager uses the `manager-heartbeat` skill of the plugin. It creates one recurring heartbeat on the Manager chat
+that pulls the request ledger (`requests.py pending`), reads `outbox.py status` without `--heal`, looks at the team chats and tells the owner only
+about a decision, a release, a failure or a blocker. It is never started without the owner, shows the interval and the number of
+wake-ups a day first, and pauses itself after two empty wake-ups. No file is written into the project, the skill comes with the plugin.
+
 ## Retire an agent
 
 `python -B scripts/roster.py --project <p> retire <bot> --reason "<why>"`. The
