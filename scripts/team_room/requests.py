@@ -346,6 +346,13 @@ def _memory_saved_since(episodes, opened):
     return False
 
 
+def memory_save_command(location):
+    """The command line that saves a memory result file for the participant of a memory location."""
+    return (f"python -B {_shell_quote(str(location['helper']))} --project {_shell_quote(str(location['project']))} "
+            f"--bot {_shell_quote(location['bot_id'])} save --result-file "
+            f"{_shell_quote(str(location['results'] / '<unique>.json'))}")
+
+
 def memory_reminder(project, item, by):
     """The close-out reminder for the agent that closed a request, or None.
 
@@ -354,9 +361,7 @@ def memory_reminder(project, item, by):
     location = _memory_location(project, by)
     if location is None or _memory_saved_since(location['episodes'], item['opened']):
         return None
-    command = (f"python -B {_shell_quote(str(location['helper']))} --project {_shell_quote(str(location['project']))} "
-               f"--bot {_shell_quote(location['bot_id'])} save --result-file "
-               f"{_shell_quote(str(location['results'] / '<unique>.json'))}")
+    command = memory_save_command(location)
     request_id = item.get('id')
     report_id = request_id if isinstance(request_id, str) and REPORT_ID.fullmatch(request_id) else '<id>'
     report = location['reports'] / f'{report_id}.md'

@@ -439,7 +439,7 @@ def refresh_summary(project, bot_id):
     write_text(inside(state, state / 'summary.md'), '\n'.join(lines) + '\n')
 
 
-def build_prompt(project, bot_id, task):
+def build_prompt(project, bot_id, task, lessons=None):
     project = project_path(project)
     profile = load_profile(bot_id)
     memory = recall(project, bot_id)
@@ -450,7 +450,7 @@ def build_prompt(project, bot_id, task):
                     f'Total current lessons: {len(memory)}. Latest 20 follow.\n' +
                     json.dumps(memory[-20:], ensure_ascii=False))
     stale = [{'key': lesson['key'], 'reason': lesson['stale_reason']}
-             for lesson in recall_all(project, bot_id) if lesson['status'] == 'stale']
+             for lesson in (recall_all(project, bot_id) if lessons is None else lessons) if lesson['status'] == 'stale']
     if stale:
         sections.append('## Stale lessons (not current; revalidate or rewrite)\n' + json.dumps(stale, ensure_ascii=False))
     sections.append('## Response contract\nReturn JSON with answer (string) and lessons (array). '
@@ -524,6 +524,36 @@ def run(project, bot_id, task, sandbox='read-only', timeout=300):
                 'memory_directory': str(state_dir(project, bot_id)), 'cli_pid': process.pid}
 
 
+READS_FILE = 'reads.jsonl'
+READS_CAP = 200  # receipts kept in the file; the oldest ones are dropped when it grows past this
+
+
+def record_read(project, bot_id, action, lessons):
+    """Append one receipt of a successful read to pending/reads.jsonl of the memory folder: the time, the command and how
+    many of the lessons it listed (recall_all) were current and stale (about 80 bytes, no key, text or path). The memory
+    check reads it as evidence that the memory was read. A receipt never changes the read: any failure to write it is
+    swallowed. The file is cut to READS_CAP lines through a temporary file and os.replace, and only when no writer holds
+    the lock (nothing waits). A lock that is left over does not let the file grow for ever, over twice the cap it is
+    cut anyway. A byte that is not UTF-8 spoils only its line. Several reads at the same moment can lose receipts."""
+    try:
+        state = state_dir(project, bot_id)
+        path = inside(state, state / 'pending' / READS_FILE)
+        line = json.dumps({'at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'action': action,
+                           'current': sum(1 for lesson in lessons if lesson['status'] == 'current'),
+                           'stale': sum(1 for lesson in lessons if lesson['status'] == 'stale')})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        existing = path.read_bytes() if path.is_file() else b''
+        separator = b'\n' if existing and not existing.endswith(b'\n') else b''  # no new line at the end must not glue two receipts
+        with path.open('ab') as stream:
+            stream.write(separator + line.encode('utf-8') + b'\n')
+        lines = existing.decode('utf-8', errors='replace').splitlines() + [line]
+        limit = READS_CAP * 2 if (state / 'writer.lock').exists() else READS_CAP
+        if len(lines) > limit:
+            write_text(path, '\n'.join(lines[-READS_CAP:]) + '\n')
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', required=True, type=Path)
@@ -546,7 +576,9 @@ def main():
     try:
         load_profile(args.bot)
         if args.action == 'prepare':
-            print(build_prompt(args.project, args.bot, args.task))
+            lessons = recall_all(args.project, args.bot)
+            print(build_prompt(args.project, args.bot, args.task, lessons))
+            record_read(args.project, args.bot, 'prepare', lessons)
         elif args.action == 'memory':
             lessons = recall_all(args.project, args.bot)
             try:
@@ -555,6 +587,7 @@ def main():
             except OSError:
                 pass  # summary.md is a derived file; the listing below is what matters
             print(json.dumps(memory_listing(lessons, args.full), ensure_ascii=False, indent=2))
+            record_read(args.project, args.bot, 'memory', lessons)
         elif args.action == 'save':
             project = project_path(args.project)
             result_path = inside(project, args.result_file if args.result_file.is_absolute() else project / args.result_file)
