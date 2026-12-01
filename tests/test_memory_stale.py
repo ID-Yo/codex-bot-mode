@@ -8,7 +8,8 @@ from memory_variants import CATALOG_HELPER, ROOT_HELPER, CatalogVariant, MemoryC
 SHARED_FUNCTIONS = ('digest', 'write_text', 'write_json', 'writer_lock', 'is_known_non_secret', 'allowed_citations',
                     'looks_like_secret_value', 'secret_kinds', 'refuse_secrets', 'save_result', 'latest_lessons',
                     'stale_reason', 'recall', 'recall_all', 'memory_listing', 'write_episode', 'rebind_lesson',
-                    'revalidate', 'refresh_summary', 'is_profile_file', 'profile_texts', 'profile_reason', 'refuse_profile_evidence')
+                    'revalidate', 'refresh_summary', 'is_profile_file', 'profile_texts', 'profile_reason', 'refuse_profile_evidence',
+                    'record_read')
 SHARED_PATTERNS = ('AUTH_HEADER', 'URL_CREDENTIALS', 'ASSIGNMENT', 'EVIDENCE_HASH', 'PLACEHOLDER', 'UUID_VALUE',
                    'PATH_VALUE', 'VERSION_VALUE')
 
@@ -32,7 +33,7 @@ class HelperParityTests(unittest.TestCase):
                 self.assertEqual(getattr(catalog, name).pattern, getattr(root, name).pattern)
         self.assertEqual([(kind, pattern.pattern) for kind, pattern in catalog.SECRET_PATTERNS],
                          [(kind, pattern.pattern) for kind, pattern in root.SECRET_PATTERNS])
-        for name in ('PROFILE_FILES', 'SOURCE_IS_PROFILE', 'QUOTE_IS_IN_PROFILE', 'QUOTE_MIN_LENGTH'):
+        for name in ('PROFILE_FILES', 'SOURCE_IS_PROFILE', 'QUOTE_IS_IN_PROFILE', 'QUOTE_MIN_LENGTH', 'READS_FILE', 'READS_CAP'):
             with self.subTest(constant=name):
                 self.assertEqual(getattr(catalog, name), getattr(root, name))
 

@@ -57,7 +57,7 @@ CANONICAL_COS_PACKAGE_HASHES ={
     'knowledge/README.md': '91954c2ef6f355f472af2f11d2e01e3e94875d0ad27f259b249db7f932dbbf40',
     'knowledge/routines.md': '0f9be6da60d1dea59737203e72312b0731b26b641269c70fee9a93410c4607d7',
     'scripts/backup.ps1': '54f0a67f4dd3799d50e48be709f3afe87c23ef46f28877687a7fa8c2370e6864',
-    'scripts/bot_mode.py': '77dd3900e5948bdc621b5de92094c4fcbdbc62bacd62feec9f3f5022fc63da9a',
+    'scripts/bot_mode.py': '3f7856eb744f7ffe961d65ca5254f3bf1f8926423317ab887b812bdbe1ecad69',
 }
 
 ALLOWED_COS_PACKAGE_FILES = set(CANONICAL_COS_PACKAGE_HASHES.keys())
