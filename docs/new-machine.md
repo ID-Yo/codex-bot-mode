@@ -41,7 +41,7 @@ python -B scripts/build_plugin.py
 
 Expected: `Built <home>\plugins\codex-bot-mode` and `Registered in <home>\.agents\plugins\marketplace.json`. In Codex open **Plugins > Personal** and install **Codex Bot Mode**. Restart Codex.
 
-Check: Settings > Plugins shows the version that `<home>\plugins\codex-bot-mode\.codex-plugin\plugin.json` states (0.1.5 at the time of writing). Codex can keep showing an older copy after a rebuild; if the version is old after a restart, uninstall the plugin in Plugins > Personal, install it again, and restart once more. The plugin provides the team launch and chat replacement skills used in Steps 3 and 4.
+Check: Settings > Plugins shows the version that `<home>\plugins\codex-bot-mode\.codex-plugin\plugin.json` states (0.1.6 at the time of writing; this is the plugin version, the Office version has its own number). Codex can keep showing an older copy after a rebuild; if the version is old after a restart, uninstall the plugin in Plugins > Personal, install it again, and restart once more. The plugin provides the team launch and chat replacement skills used in Steps 3 and 4, and the `manager-heartbeat` skill (a recurring Manager wake-up that the owner asks for; see the skill for the interval and what it costs).
 
 ```text
 python -B scripts/build_plugin.py --out <any empty folder> --no-register
@@ -161,7 +161,7 @@ powershell -File <cbm>\scripts\start_codex_office.ps1 -Project <project>
 
 (or double-click `Codex Office.cmd` to serve this repository). Expected: `Codex Office is ready: http://localhost:24242`. Check: `Invoke-RestMethod http://localhost:24242/api/state` returns the participants of the project. If it fails, read `<project>\.bot-mode\team-room-v1\office\office.stderr.log`. After roster changes, restart Office.
 
-**Windows installer (tray controller).** *Waits on the Office 0.1.6 release: the sources are at 0.1.5, and 0.1.6 (the service CPU fix) is not released yet. Until it is, use the repository start above. This paragraph needs the released version and its checksum once they exist.* The controller (in the development repository under `desktop/`, which a public clone does not contain) is a signed per-user installer with no elevation, no autostart and no automatic update. Every step is local:
+**Windows installer (tray controller).** *Waits on the Office controller release 0.1.6 (the Office version, a different number from the plugin version): the sources are at 0.1.5, and 0.1.6 (the service CPU fix) is not released yet. Until it is, use the repository start above. This paragraph needs the released version and its checksum once they exist.* The controller (in the development repository under `desktop/`, which a public clone does not contain) is a signed per-user installer with no elevation, no autostart and no automatic update. Every step is local:
 
 1. Get the signed installer from the release instructions (there is no public download) and compare its checksum with the release evidence: `Get-FileHash <installer>.exe -Algorithm SHA256`.
 2. The signing certificate is self-signed; the release notes give its publisher name and thumbprint, and the public certificate file is in the `desktop` folder of the development repository. Windows calls the signature untrusted until you import the public certificate, and only after you compared the thumbprint with the installer's signature:

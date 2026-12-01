@@ -13,9 +13,9 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'codex-bot-mode'
-VERSION = '0.1.5'
+VERSION = '0.1.6'
 MODULES = ('__init__.py', 'manifest.py', 'roster.py', 'requests.py', 'teams.py', 'installation_inventory.py', 'dreamdocs_offer.py', 'outbox.py', 'registry.py', 'setup_status.py')
-SKILLS = ('codex-team-launch', 'codex-replace-chat')
+SKILLS = ('codex-team-launch', 'codex-replace-chat', 'manager-heartbeat')
 
 
 def build(out):
@@ -42,12 +42,15 @@ def build(out):
         '# Codex Bot Mode\n\nPersistent Codex agents organized in teams. Ask any Codex chat in your project to\n'
         'start a team (for example "start a Development team"); the codex-team-launch skill plans it, asks you to\n'
         'confirm, installs the agents with empty memory and creates their chats. Templates are in catalog/;\n'
-        'the Chief of Staff template is in templates/chief-of-staff/.\n\nCommands: python -B scripts/team.py --help\n',
+        'the Chief of Staff template is in templates/chief-of-staff/. Skills: codex-team-launch, codex-replace-chat and\n'
+        'manager-heartbeat (a recurring Manager wake-up that pulls the request ledger and watches the team chats,\n'
+        'started only when the owner asks).\n\nCommands: python -B scripts/team.py --help\n',
         encoding='utf-8')
     (out / '.codex-plugin').mkdir()
     (out / '.codex-plugin' / 'plugin.json').write_text(json.dumps({
         'name': NAME, 'version': VERSION,
-        'description': 'Persistent Codex agents in teams: launch teams, appoint agents, keep chat links current.',
+        'description': 'Persistent Codex agents in teams: launch teams, appoint agents, keep chat links current, replace chats '
+                       'and run a Manager heartbeat on request.',
         'author': {'name': 'Codex Bot Mode'}, 'license': 'MIT',
         'interface': {'displayName': 'Codex Bot Mode', 'shortDescription': 'Launch agent teams in Codex',
                       'longDescription': 'Launch Development, Marketing and Sales teams with a Manager per team, a Project '

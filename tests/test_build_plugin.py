@@ -17,7 +17,9 @@ class PluginBuildTests(unittest.TestCase):
             out = build_plugin.build(Path(tmp) / 'codex-bot-mode')
             meta = json.loads((out / '.codex-plugin/plugin.json').read_text(encoding='utf-8'))
             self.assertEqual((meta['name'], meta['skills']), ('codex-bot-mode', './skills/'))
-            self.assertTrue((out / 'skills/codex-team-launch/SKILL.md').exists())
+            self.assertEqual(meta['version'], '0.1.6')
+            for skill in ('codex-team-launch', 'codex-replace-chat', 'manager-heartbeat'):
+                self.assertTrue((out / 'skills' / skill / 'SKILL.md').exists(), skill)
             project = Path(tmp) / 'demo'
             project.mkdir()
             plain_env = {k: v for k, v in os.environ.items() if k != 'CODEX_RELAY_ROOT'}  # a plugin is not an Office host
