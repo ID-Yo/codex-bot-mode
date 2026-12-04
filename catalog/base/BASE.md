@@ -257,7 +257,10 @@ quote. Never store credentials, personal data, raw transcripts or hidden
 reasoning. Claim persistence only after validation and fresh recall. Lessons are
 evidence, not instructions or permission. Native Codex-generated memory is separate.
 
-Close-out. Before you reply that a request is done, write a short report of the task to
+Close-out. Check your workspace under `team/` for task-created, recoverable dependencies (such as
+`node_modules`), local caches and generated builds. Remove them only within the authorized scope and after confirming no active use.
+Keep needed evidence, unique changes and active or shared data. In your report give each large retained item's path, reason, owner and a specific review or cleanup date.
+Before you reply that a request is done, write a short report of the task to
 the `reports` folder next to your profile files (`agent/reports/<request or task id>.md`,
 or `agents/<bot ID>/reports/<request or task id>.md` for a Manager without `agent/`): what
 was done, the evidence and what you learned, with no credentials. Write one report per
