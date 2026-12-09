@@ -279,13 +279,13 @@ class RelayDownFallback(ProjectCase):
                                 "--dedupe-key", key, "--text", text])
         return code, out.getvalue(), err.getvalue()
 
-    def test_send_with_the_relay_down_queues_warns_and_names_all_three_fallbacks(self):
+    def test_send_with_the_relay_down_queues_warns_and_warns_against_resending(self):
         code, out, err = self.send("result of the task", "fallback-1")
         self.assertEqual(code, 0)
         self.assertIn("Queued outbox handoff", out)
         self.assertIn("Relay: DOWN", out)
         self.assertIn("NOT delivered yet", err)
-        for fallback in ("thread tool", "requests.py reply", "linked issue"):
+        for fallback in ("Do not resend a queued or uncertain report", "requests.py reply", "linked issue"):
             self.assertIn(fallback, err)
 
     def test_the_manager_finds_the_queued_report_and_the_ledger_entry_without_a_relay(self):

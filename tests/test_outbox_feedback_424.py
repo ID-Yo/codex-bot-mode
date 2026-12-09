@@ -50,19 +50,19 @@ class SendFeedbackText(unittest.TestCase):
         self.assertEqual(out[0], "Queue: 1 pending, oldest 0 s.")
         self.assertEqual(err, [])
 
-    def test_relay_down_says_not_delivered_and_names_every_fallback(self):
+    def test_relay_down_says_not_delivered_and_warns_against_resending(self):
         out, err = outbox.send_feedback(1, 2, 60, False, True)
         self.assertIn("Relay: DOWN.", out[1])
         text = " ".join(err)
         self.assertIn("NOT delivered yet", text)
         self.assertIn("stays queued", text)
-        for fallback in ("thread tool", "requests.py reply", "linked issue"):
+        for fallback in ("Do not resend a queued or uncertain report", "requests.py reply", "linked issue"):
             self.assertIn(fallback, text)
 
-    def test_an_old_row_with_the_relay_up_warns_with_its_age_and_the_fallbacks(self):
+    def test_an_old_row_with_the_relay_up_warns_with_its_age_and_warns_against_resending(self):
         out, err = outbox.send_feedback(2, 3 * 3600 + 5 * 60, 10, True, True)
         self.assertIn("3 h 05 min", err[0])
-        self.assertIn("thread tool", err[0])
+        self.assertIn("Do not resend a queued or uncertain report", err[0])
 
     def test_a_row_inside_the_stale_limit_does_not_warn(self):
         self.assertEqual(outbox.send_feedback(2, outbox.STALE_SECONDS, 10, True, True)[1], [])
