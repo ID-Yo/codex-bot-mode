@@ -158,8 +158,9 @@ is idle; the existing Monitor and Manager routing handle that separately.
   `python -B {{host}}/.bot-mode/requests.py --project {{host}} open <id> --from <you> --to <bot> --summary "<goal>" --link <link>`.
 - Manager: every work assignment goes through the request ledger. Open it with
   `requests.py open <id> --from <you> --to <bot> --summary "<goal>" --link <issue link>`
-  before or together with the message. A direct message without a ledger entry is not an
-  assignment: the Monitor cannot see it and it does not count as assigned work.
+  before sending. Run `requests.py check-assignment <id> --from <you> --to <bot>` with the ID and sender and recipient bot IDs.
+  Send the assignment only after exit 0 and include that ID in the message. A direct message
+  without a ledger entry does not count as assigned work.
 - After you send a reply, close the request:
   `python -B {{host}}/.bot-mode/requests.py --project {{host}} reply <id> --by <you> --link <reply link> [--outcome blocked|failed|refused|partial]`.
   Closing a GitHub or tracker issue includes closing the linked request record in the request ledger in the same turn.
