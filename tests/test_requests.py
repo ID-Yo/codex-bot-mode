@@ -9,6 +9,25 @@ from team_room import requests as rq  # noqa: E402
 
 
 class RequestTests(unittest.TestCase):
+    def test_check_assignment_is_read_only_and_requires_matching_open_request(self):
+        with tempfile.TemporaryDirectory() as project:
+            prefix = ['--project', project]
+            check = ['check-assignment', '--from', 'manager', '--to', 'developer']
+            with self.assertRaises(SystemExit) as missing_id:
+                rq.main(prefix + check)
+            self.assertEqual(missing_id.exception.code, 2)
+            self.assertEqual(rq.main(prefix + check + ['REQ-CHECK']), 2)
+            self.assertEqual(list(Path(project).iterdir()), [])
+            self.assertEqual(rq.main(prefix + ['open', 'REQ-CHECK', '--from', 'manager', '--to',
+                                              'developer', '--summary', 'Check']), 0)
+            before = rq.path(project).read_bytes()
+            self.assertEqual(rq.main(prefix + check + ['REQ-CHECK']), 0)
+            self.assertEqual(rq.main(prefix + ['check-assignment', 'REQ-CHECK', '--from', 'manager',
+                                              '--to', 'verifier']), 2)
+            self.assertEqual(rq.path(project).read_bytes(), before)
+            self.assertEqual(rq.main(prefix + ['reply', 'REQ-CHECK', '--by', 'developer']), 0)
+            self.assertEqual(rq.main(prefix + check + ['REQ-CHECK']), 2)
+
     def test_reply_only_in_own_chat_escalates_until_reply(self):
         t0 = rq.now()
         data = {'schema': 1, 'requests': []}

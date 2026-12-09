@@ -702,6 +702,10 @@ def main(argv=None):
     o.add_argument('--due-minutes', type=int, default=60)
     o.add_argument('--candidate', help='Exact 40-hex candidate commit SHA.')
     o.add_argument('--author', help='Author bot ID for review candidate.')
+    check = sub.add_parser('check-assignment', help='Verify an open ledger entry before sending an assignment.')
+    check.add_argument('id')
+    check.add_argument('--from', dest='sender', required=True)
+    check.add_argument('--to', required=True)
     r = sub.add_parser('reply', help='Close a request addressed to you after sending the reply.')
     r.add_argument('id')
     r.add_argument('--by', required=True)
@@ -755,6 +759,14 @@ def main(argv=None):
             print(json.dumps(item, ensure_ascii=False, indent=2))
             return 0
         data = load(args.project)
+        if args.action == 'check-assignment':
+            item = _find(data, args.id)
+            if item['state'] != 'open':
+                raise RequestError(f'Request {args.id} is not open')
+            if (item['from'], item['to']) != (args.sender, args.to):
+                raise RequestError(f'Request {args.id} does not match the assignment sender and recipient')
+            print(f'Open assignment {args.id}: {args.sender} -> {args.to}')
+            return 0
         if args.action == 'list':
             items = [i for i in data['requests'] if i['state'] == 'open' and (not args.to or i['to'] == args.to)]
             print(json.dumps(items, ensure_ascii=False, indent=2))
