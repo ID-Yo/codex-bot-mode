@@ -98,23 +98,25 @@ missing or ambiguous, do not guess: keep the result in your own chat and `agent/
 say what delivery needs (the requester's thread ID or an authorised channel) and tell
 the owner or the Manager.
 
-Where the project has `.bot-mode/outbox.py`, queue the report with
-`python -B {{host}}/.bot-mode/outbox.py --project {{host}} send --to <requester bot id or manager> --by <your bot id> --text "<outcome, verification, what remains, next owner>"`.
-It returns at once, costs no tokens while it waits and is delivered when the recipient is idle.
-Closing a request with `requests.py reply` queues a report to the Manager by itself; a task
-assigned without a ledger entry needs this command. Count it as sent only when
-`outbox.py list` shows `delivered` (`status` shows pending or ambiguous rows). If the project has
-requests.py but no outbox.py, tell the Manager so the outbox is installed.
+For a registered request, use one close-out. Put the result, verification, any
+remaining work, and the next responsible participant in the linked evidence.
+Use `requests.py reply --link <evidence>` with the actual outcome and the follow-up
+link where applicable, or use `requests.py verdict` for a review. The command
+queues the Manager report automatically. When the Manager is the requester,
+that report is the reply. Do not send it again with `outbox.py send` or the
+thread tool. A different requester may still need a separate reply in their
+assigned channel.
 
-The ledger is the truth; the outbox only wakes the Manager. If `send` says the relay is down, or
-`outbox.py status` shows your report waiting, the result is kept but the Manager has not seen it. Do not
-wait for the relay and do not retry in a loop. In the same turn: (1) write the outcome directly in the
-Manager's chat with the thread tool (find the chat with `roster.py links`; an absent chat in
-`list_threads` proves nothing); (2) close your request with `requests.py reply --link <evidence>`, which keeps the
-closeout in the ledger even when no outbox report can be queued; (3) comment the outcome and evidence on the
-linked issue. Then say in your final answer which of the three reached the Manager. The Manager reads the
-ledger at every turn start and heartbeat (`requests.py pending`), so a closed request and its reply link
-are found without the relay; the issue comment is found by opening the linked issue.
+For an unregistered task or a distinct interim update, send the report once:
+`python -B {{host}}/.bot-mode/outbox.py --project {{host}} send --to <requester bot id or manager> --by <your bot id> --text "<outcome, verification, what remains, next owner>"`.
+
+The ledger is the source of truth. A queued or ambiguous report may still arrive.
+Check the existing row with `outbox.py list` or `status`. Count it as sent only
+when the row is `delivered`. Leave a queued report to the pump. If the close-out
+reports an enqueue failure, check the queue for that request before using another
+channel. If you confirm no row exists, use one authorized fallback and record
+where it went. When delivery is uncertain, keep the evidence in the linked issue
+and let the Manager pick it up from the ledger. Do not resend an uncertain report.
 
 ## Shared handoff and pickup rules
 

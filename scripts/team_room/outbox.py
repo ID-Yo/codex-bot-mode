@@ -269,6 +269,19 @@ class OutboxDB:
 
         if dedupe_key and existing():
             return existing()
+        if target_bot == "manager" and dedupe_key and dedupe_key.endswith("-report"):
+            request_id = dedupe_key.removesuffix("-report")
+            prefix = f"request:{request_id}:{sender_bot}:"
+            automatic = self.conn.execute("""
+                SELECT id FROM outbox
+                WHERE sender_bot = ? AND target_bot = ? AND target_thread_id = ?
+                  AND dedupe_key IN (?, ?, ?, ?, ?)
+                  AND state IN ('pending', 'sending', 'ambiguous', 'needs-attention', 'delivered')
+                ORDER BY created_at DESC LIMIT 1
+            """, (sender_bot, target_bot, target_thread_id,
+                  *(prefix + outcome for outcome in ('done', 'partial', 'blocked', 'failed', 'refused')))).fetchone()
+            if automatic:
+                return automatic[0]
         msg_id = uuid.uuid4().hex
         try:
             with self.conn:
