@@ -92,23 +92,17 @@ class PendingMatchesTheText(unittest.TestCase):
 
 
 class AgentFallback(unittest.TestCase):
-    def test_base_names_the_three_fallbacks_in_order_and_what_to_report(self):
+    def test_base_uses_one_closeout_and_checks_for_a_row_before_fallback(self):
         text = section(BASE, "Reporting back and delivery")
-        self.assertIn("The ledger is the truth; the outbox only wakes the Manager.", text)
-        thread, ledger, issue = (text.index(x) for x in ("(1) write the outcome directly in the Manager's chat with the thread tool",
-                                                          "(2) close your request with `requests.py reply --link <evidence>`",
-                                                          "(3) comment the outcome and evidence on the linked issue"))
-        self.assertLess(thread, ledger)
-        self.assertLess(ledger, issue)
-        self.assertIn("do not retry in a loop", text)
-        self.assertIn("which of the three reached the Manager", text)
-        self.assertIn("requests.py pending", text)
-        self.assertIn("a closed request and its reply link are found without the relay; the issue comment is found by opening the linked issue", text)
+        self.assertIn("queues the Manager report automatically", text)
+        self.assertIn("Check the existing row", text)
+        self.assertIn("If you confirm no row exists, use one authorized fallback", text)
+        self.assertIn("Do not resend an uncertain report", text)
 
-    def test_the_fallbacks_match_what_send_tells_the_agent(self):
-        for fallback in ("thread tool", "requests.py reply", "linked issue"):
-            self.assertIn(fallback, outbox.SEND_FALLBACKS)
-            self.assertIn(fallback, section(BASE, "Reporting back and delivery"))
+    def test_send_warning_does_not_instruct_resending(self):
+        self.assertIn("linked issue", outbox.SEND_FALLBACKS)
+        self.assertIn("Check the existing row before sending through another channel", outbox.SEND_FALLBACKS)
+        self.assertIn("Do not resend a queued or uncertain report", outbox.SEND_FALLBACKS)
 
 
 if __name__ == "__main__":

@@ -739,8 +739,8 @@ def canary_report(db, limit_minutes=DEFAULT_CANARY_LIMIT_MINUTES):
     return report
 
 
-SEND_FALLBACKS = ("Fallbacks, so the Manager still gets your result: (1) write it directly in the Manager thread with the thread tool; "
-                  "(2) keep the closed request in the ledger (requests.py reply); (3) comment on the linked issue.")
+SEND_FALLBACKS = ("Keep the result in the linked issue and the request ledger (requests.py reply). "
+                  "Check the existing row before sending through another channel. Do not resend a queued or uncertain report.")
 
 
 def send_feedback(depth, oldest, last_delivery, relay_up, pump_running, held=None, refused=None):
