@@ -602,7 +602,10 @@ def main(argv=None):
     for p in report["projects"]:
         report["problems"] += [f"{Path(p['project']).name}: {x}" for x in p["outbox"].get("problems", []) if "relay is not reachable" not in x]
         if report["relay_ok"]:  # a dead relay is one incident of its own; a canary stuck behind it would only repeat it
-            report["problems"] += [f"{Path(p['project']).name}: {x}" for x in (p.get("canary") or {}).get("problems", [])]
+            real_work_waiting = any((p.get("outbox") or {}).get(field, 0)
+                                    for field in ("pending", "ambiguous", "needs_attention"))
+            if real_work_waiting:
+                report["problems"] += [f"{Path(p['project']).name}: {x}" for x in (p.get("canary") or {}).get("problems", [])]
         if p.get("installed_differs_from_repo"):
             report["problems"].append(f"{Path(p['project']).name}: installed {', '.join(p['installed_differs_from_repo'])} differ from the repo")
     if not report["relay_ok"] and not report["desktop_running"]:
