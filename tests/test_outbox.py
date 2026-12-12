@@ -194,6 +194,14 @@ class TestOutbox(OutboxCase):
         self.assertIsNone(row["error"])
         db2.close()
 
+    def test_manual_closeout_report_reuses_automatic_manager_report(self):
+        automatic = self.db.enqueue("dev", "manager", "thread-1", "Evidence", "request:req-1:dev:done")
+        self.assertEqual(self.db.enqueue("dev", "manager", "thread-1", "Repeat", "req-1-report"), automatic)
+        self.db.mark_delivered(automatic)
+        self.assertEqual(self.db.enqueue("dev", "manager", "thread-1", "Repeat", "req-1-report"), automatic)
+        self.assertNotEqual(self.db.enqueue("dev", "manager", "thread-1", "Progress", "req-1-progress"), automatic)
+        self.assertNotEqual(self.db.enqueue("dev", "other", "thread-2", "Requester copy", "req-1-report"), automatic)
+
     def test_dedupe_key_reuses_existing_message(self):
         first = self.db.enqueue("dev", "manager", "thread-1", "Msg", "request:req-1:dev:done")
         second = self.db.enqueue("dev", "manager", "thread-1", "Msg", "request:req-1:dev:done")
