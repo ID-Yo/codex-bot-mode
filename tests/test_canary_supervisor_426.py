@@ -78,7 +78,8 @@ class SupervisorPass(unittest.TestCase):
             json.dumps({"participants": [{"bot": "manager", "role": "Manager", "thread_id": "thread-manager-1"}]}), encoding="utf-8")
 
     def run_pass(self, canary, relay_ok=True, extra=(), runs=1):
-        status = {"pending": 0, "relay_reachable": relay_ok, "pump_alive": True, "problems": []}
+        status = {"pending": getattr(self, "pending", 0), "ambiguous": 0, "needs_attention": 0,
+                  "relay_reachable": relay_ok, "pump_alive": True, "problems": []}
         with ExitStack() as stack:
             values = {"relay_ok": relay_ok, "desktop_running": True, "office_ok": True, "relay_manager_changed": False,
                       "registered_projects": [], "projects_missing_outbox": [], "restart_relay": (False, "pipe refused"), "record_incident": None}
@@ -108,12 +109,20 @@ class SupervisorPass(unittest.TestCase):
             conn.close()
 
     def test_a_stuck_canary_is_one_incident_one_manager_row_and_no_popup_however_many_passes(self):
+        self.pending = 1
         codes = self.run_pass(BAD, runs=4)
         self.assertEqual(set(codes), {1})
         self.assertEqual([i["key"] for i in self.canary_incidents()], ["outbox-canary:alpha"])
         self.assertEqual(len([row for row in self.manager_rows() if "outbox-canary" in row]), 1)
         self.popup.assert_not_called()  # Manager severity: no Windows message, so no repeating windows
         self.assertTrue(any("outbox canary has waited" in problem for problem in self.status_file()["problems"]))
+
+    def test_a_stuck_canary_with_an_empty_queue_is_information_only(self):
+        self.assertEqual(self.run_pass(BAD, runs=4), [0, 0, 0, 0])
+        self.assertEqual(self.canary_incidents(), [])
+        queue = self.project / ".bot-mode" / "outbox" / "queue.sqlite"
+        self.assertFalse(queue.exists())
+        self.assertFalse(any("outbox canary has waited" in problem for problem in self.status_file()["problems"]))
 
     def test_a_dead_relay_is_one_incident_of_its_own_and_the_canary_adds_none(self):
         self.run_pass(BAD, relay_ok=False, extra=["--restart"])
